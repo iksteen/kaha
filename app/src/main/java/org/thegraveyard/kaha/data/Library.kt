@@ -103,7 +103,7 @@ class Library(
                     after = held?.next
                     continue
                 }
-                val rows = body.albums.map { it.rows(library.id, after!!) }
+                val rows = body.albums.map { it.rows(library.id, after) }
                 dao.replacePage(
                     PageRow(library.id, after, page.etag, body.next),
                     rows.map { it.first }, rows.flatMap { it.second },

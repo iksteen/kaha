@@ -27,11 +27,11 @@ class MainActivity : ComponentActivity() {
     /** A screen a notification asked for, until it has been shown. */
     private val wanted = MutableStateFlow<String?>(null)
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(clear, clear)
-        if (state == null) follow(intent)
+        if (savedInstanceState == null) follow(intent)
         setContent {
             KahaTheme {
                 CompositionLocalProvider(LocalKaha provides app, LocalRemote provides remote) { App(wanted) }

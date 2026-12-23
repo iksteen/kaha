@@ -33,21 +33,39 @@ with Kaha off screen, the public address stays in use until you open the app.
 
 ## Build
 
-JDK 17 and the Android SDK (platform 37).
+JDK 17 and the Android SDK (platform 37). Kaha runs on Android 8.1 and later.
 
     ./gradlew assembleDebug            # app/build/outputs/apk/debug/
     ./gradlew testDebugUnitTest        # rules, sign-in, token refresh
-    ./gradlew lintDebug
+    ./gradlew lintDebug                # warnings are errors
 
-On an emulator or a device you can spare (Gradle uninstalls the debug app
-afterwards):
+On an emulator:
 
-    ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
+    ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease
+    ANDROID_SERIAL=emulator-5554 tools/device-test.sh
 
 That includes `GaplessTest`, which plays three cuts of one sweep and compares
-what comes out sample by sample. Run it before changing the Media3 version.
+what comes out sample by sample, and starts the minified release build. GitHub
+runs all of this for every push and pull request, on Android 8.1 and 16: see
+[`build.yml`](.github/workflows/build.yml).
 
-Release builds come out unsigned; signing needs a key of your own.
+## Release
+
+The version is in `gradle.properties`. Change it, commit that to `main`, and tag
+the commit with `v` and the same version:
+
+    git tag v1.2.3-rc.1 && git push origin main v1.2.3-rc.1    # a candidate, shown as a pre-release
+    git tag v1.2.3 && git push origin main v1.2.3              # the release
+
+[`release.yml`](.github/workflows/release.yml) first checks that the tag matches
+the version and is on `main`. Then it tests and builds, and once approved it
+signs and publishes.
+
+`tools/release.sh` builds and signs one here. That needs the private key in
+`.signing/kaha-private.pem`, which git ignores; its public half is
+`keys/release-certificate.pem`. Android only updates an installed app with a
+build signed by the same key, so keep a backup. For builds of your own, remove
+the certificate and run `tools/release.sh new-key`.
 
 ## Android Auto
 

@@ -132,8 +132,8 @@ fun SongRow(song: Song, current: Boolean, showCover: Boolean = true, playable: B
         Text(clock(t.durationMs), color = Sea.dim.copy(alpha = fade), style = MaterialTheme.typography.bodySmall)
         More(
             listOfNotNull(
-                "Play next" to { remote.next(one); Unit },
-                "Add to queue" to { remote.enqueue(one); Unit },
+                "Play next" to { remote.next(one) },
+                "Add to queue" to { remote.enqueue(one) },
                 ("Go to album" to { go(AlbumRoute(t.albumId)) }).takeIf { showCover },
                 "Go to artist" to { go(ArtistRoute(song.albumArtist)) },
             ),

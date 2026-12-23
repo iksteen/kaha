@@ -5,6 +5,14 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+/** Increases with each version: 1.2.3-rc.1 is 1020301, rc.2 is 1020302, and 1.2.3 itself 1020399. */
+fun code(version: String): Int {
+    val parts = Regex("""(\d{1,3})\.(\d{1,2})\.(\d{1,2})(?:-rc\.([1-9]\d?))?""").matchEntire(version)?.groupValues
+    requireNotNull(parts) { "version in gradle.properties: \"$version\" is not like 1.2.3 or 1.2.3-rc.1" }
+    require(parts[4] != "99") { "99 is the release itself" }
+    return ((parts[1].toInt() * 100 + parts[2].toInt()) * 100 + parts[3].toInt()) * 100 + (parts[4].toIntOrNull() ?: 99)
+}
+
 android {
     namespace = "org.thegraveyard.kaha"
     compileSdk = 37
@@ -13,8 +21,8 @@ android {
         // The first that has to come with a FLAC decoder. Without one, originals play as silence.
         minSdk = 27
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionName = project.version.toString()
+        versionCode = code(project.version.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -36,8 +44,15 @@ android {
     lint {
         // Most of ExoPlayer is "unstable" API. The version is pinned for it.
         disable += "UnsafeOptInUsageError"
+        // It wants the launcher icon in mipmap-anydpi, where the resource compiler does not find it.
+        disable += "ObsoleteSdkInt"
+        warningsAsErrors = true
+        // These answer differently from one day to the next, and a build must not.
+        disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi")
     }
 }
+
+kotlin { compilerOptions { allWarningsAsErrors = true } }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 

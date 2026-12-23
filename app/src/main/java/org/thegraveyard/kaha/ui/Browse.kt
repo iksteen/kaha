@@ -280,8 +280,8 @@ fun AlbumScreen(id: String) {
                     More(
                         listOfNotNull(
                             ("Start over" to { remote.play(Request.AlbumFrom(id)); Unit }).takeIf { at != null },
-                            "Play next" to { remote.next(Request.AlbumFrom(id)); Unit },
-                            "Add to queue" to { remote.enqueue(Request.AlbumFrom(id)); Unit },
+                            "Play next" to { remote.next(Request.AlbumFrom(id)) },
+                            "Add to queue" to { remote.enqueue(Request.AlbumFrom(id)) },
                         ),
                     )
                 }

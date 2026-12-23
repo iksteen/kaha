@@ -1,6 +1,7 @@
 package org.thegraveyard.kaha.play
 
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSource
@@ -85,7 +86,7 @@ class HubDataSource(private val http: OkHttpDataSource, private val hub: Hub, pr
             .addPathSegment(audio.track).addPathSegment("audio").addQueryParameter("quality", audio.quality.param)
         if (audio.download) url.addQueryParameter("download", "true")
         val length = try {
-            http.open(spec.buildUpon().setUri(Uri.parse(url.build().toString())).build())
+            http.open(spec.buildUpon().setUri(url.build().toString().toUri()).build())
         } catch (e: HttpDataSource.InvalidResponseCodeException) {
             // 416 is a position past the end, which the cache asks about and understands.
             if (e.responseCode == 416) throw e

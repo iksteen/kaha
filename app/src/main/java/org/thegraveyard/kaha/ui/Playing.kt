@@ -195,7 +195,7 @@ fun QueueScreen(close: () -> Unit) {
                             ("Play next" to { remote.move(i, if (i < now.index) now.index else now.index + 1); Unit }).takeIf { !here },
                             ("Move up" to { remote.move(i, i - 1); Unit }).takeIf { i > 0 },
                             ("Move down" to { remote.move(i, i + 1); Unit }).takeIf { i < now.queue.lastIndex },
-                            "Remove" to { remote.remove(i); Unit },
+                            "Remove" to { remote.remove(i) },
                         ),
                     )
                 }

@@ -215,7 +215,11 @@ class PlayerService : MediaLibraryService() {
          * on notification access, which people turn off for other reasons.
          */
         override fun onConnectAsync(s: MediaSession, c: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> =
-            if (s.isAutoCompanionController(c) || s.isAutomotiveController(c)) Futures.immediateFuture(MediaSession.ConnectionResult.AcceptedResultBuilder(s).build())
+            if (s.isAutoCompanionController(c) || s.isAutomotiveController(c)) Futures.immediateFuture(
+                MediaSession.ConnectionResult.AcceptedResultBuilder(s, c)
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
+                    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS).build(),
+            )
             else super.onConnectAsync(s, c)
 
         override fun onAddMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, items: List<MediaItem>): ListenableFuture<List<MediaItem>> =
