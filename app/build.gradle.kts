@@ -10,7 +10,8 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "org.thegraveyard.kaha"
-        minSdk = 26
+        // The first that has to come with a FLAC decoder. Without one, originals play as silence.
+        minSdk = 27
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
