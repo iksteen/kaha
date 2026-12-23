@@ -62,7 +62,10 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         remote.connect()
-        if (app.stale) app.scope.launch { app.sync() }
+        app.scope.launch {
+            if (app.session.home != null) app.wifi.look()
+            if (app.stale) app.sync()
+        }
     }
 
     override fun onStop() {

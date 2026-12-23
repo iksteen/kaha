@@ -45,7 +45,7 @@ import org.thegraveyard.kaha.data.Library
 fun SignIn() {
     val app = LocalKaha.current
     val scope = rememberCoroutineScope()
-    var address by rememberSaveable { mutableStateOf(app.session.baseUrl.orEmpty()) }
+    var address by rememberSaveable { mutableStateOf(app.session.mainUrl.orEmpty()) }
     var user by rememberSaveable { mutableStateOf(app.session.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -59,7 +59,7 @@ fun SignIn() {
         scope.launch {
             try {
                 val (url, tokens) = app.hub.signIn(address, user.trim(), password)
-                val another = app.session.baseUrl?.let { it != url || app.session.username != user.trim() } == true
+                val another = app.session.mainUrl != null && (url !in app.session.addresses || app.session.username != user.trim())
                 if (another) app.forget()
                 app.session.signIn(url, user.trim(), tokens)
                 app.scope.launch { app.sync() }

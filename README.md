@@ -13,10 +13,23 @@ An Android music player for a [Kahawai](https://kahawai.net) hub.
 - **Offline**: download albums or whole artists. What was streamed is kept too,
   up to a limit you set. Listening is reported when the hub is back in reach.
 - **Android Auto**, with voice search.
+- **An address for home**: the hub's local address on your own Wi-Fi, its public
+  one everywhere else, under one sign-in. See below.
 
 History and album positions live on the hub, so they survive a reinstall and
 follow you to another phone. The library index lives on the phone, so browsing
 and searching need no connection.
+
+## Two addresses
+
+*Settings > Hub address* takes the address that works anywhere, and optionally
+another for one Wi-Fi network. *Test* tries both from where you are. Either can
+be saved without: many routers do not let you use the public one from inside.
+
+Android names a Wi-Fi network only to an app that has precise location, while
+location is switched on and the app is on screen. So Kaha asks for that when you
+set up the second address, and never otherwise. When the phone joins your Wi-Fi
+with Kaha off screen, the public address stays in use until you open the app.
 
 ## Build
 

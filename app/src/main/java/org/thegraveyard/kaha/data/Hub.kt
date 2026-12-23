@@ -80,7 +80,10 @@ import okhttp3.Response
 @Serializable private data class BootstrapDto(@SerialName("setup_required") val setupRequired: Boolean)
 
 /** The hub said no. [message] is its own sentence, fit to show. */
-class HubError(val status: Int, val code: String, message: String) : IOException(message)
+class HubError(val status: Int, val code: String, message: String) : IOException(message) {
+    /** Said in the hub's own form, not by some other server in its place. */
+    val fromHub get() = !code.startsWith("http_")
+}
 
 /** One page, or null when the copy held under the ETag is still right. */
 class Page(val etag: String?, val body: AlbumPageDto?)
@@ -96,12 +99,17 @@ class Hub(private val session: Session, base: OkHttpClient = OkHttpClient()) {
     /** Signs every request, and refreshes the token once when it has expired. */
     val http: OkHttpClient = plain.newBuilder()
         .addInterceptor { chain ->
-            val token = session.tokens?.access
             val request = chain.request()
-            chain.proceed(
-                if (token == null || !isHub(request.url)) request
-                else request.newBuilder().header("Authorization", "Bearer $token").build(),
-            )
+            val address = addressOf(request.url)
+            val response = chain.proceed(signed(request))
+            if (address == null || session.proven(address)) return@addInterceptor response
+            if (response.request.url == request.url) return@addInterceptor response.also { if (it.isSuccessful) session.prove(address) }
+            // Nobody has followed this address to its end yet, and what was
+            // redirected arrived without its token, or as a GET.
+            val settled = try { sameHubNow(address) } catch (_: IOException) { return@addInterceptor response }
+            response.close()
+            session.prove(address, settled)
+            chain.proceed(signed(request.newBuilder().url(settled + request.url.toString().removePrefix(address)).build()))
         }
         .authenticator(Refresh())
         .build()
@@ -112,40 +120,51 @@ class Hub(private val session: Session, base: OkHttpClient = OkHttpClient()) {
      */
     val audio: OkHttpClient = http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
 
-    /** The token goes to the hub and nowhere a redirect might lead. */
-    private fun isHub(url: HttpUrl) = session.baseUrl?.toHttpUrlOrNull()
-        ?.let { it.host == url.host && it.port == url.port && it.scheme == url.scheme } == true
+    /**
+     * The token goes to the hub and nowhere a redirect might lead. Either
+     * address will do: the phone can change networks behind a request.
+     */
+    private fun addressOf(url: HttpUrl) = session.addresses.firstOrNull { url.toString().startsWith(it) }
+
+    private fun signed(request: Request): Request {
+        val token = session.tokens?.access
+        return if (token == null || addressOf(request.url) == null) request
+        else request.newBuilder().header("Authorization", "Bearer $token").build()
+    }
 
     fun url(path: String): HttpUrl.Builder {
         val base = session.baseUrl ?: throw HubError(401, "signed_out", "Not signed in")
         return base.toHttpUrl().newBuilder().addPathSegments(path)
     }
 
+    /**
+     * Refresh tokens rotate on use, so requests failing together must share
+     * one refresh: the second to try would present a spent token and end a
+     * session that was fine.
+     */
+    @Synchronized private fun refresh(failed: String?, base: String): Tokens {
+        val now = session.tokens ?: throw HubError(401, "signed_out", "Not signed in")
+        if (now.access != failed) return now
+        val body = buildJsonObject { put("client", "api"); put("refresh_token", now.refresh) }
+        return call<TokenDto>(plain, post((base + "api/v1/auth/refresh").toHttpUrl(), body))
+            .let { Tokens(it.access, it.refresh) }.also { session.tokens = it }
+    }
+
     private inner class Refresh : Authenticator {
-        /**
-         * Refresh tokens rotate on use, so requests failing together must
-         * share one refresh: the second to try would present a spent token and
-         * end a session that was fine.
-         */
         override fun authenticate(route: okhttp3.Route?, response: Response): Request? {
-            if (response.priorResponse != null || !isHub(response.request.url)) return null
+            if (response.priorResponse != null || addressOf(response.request.url) == null) return null
             val failed = response.request.header("Authorization")?.removePrefix("Bearer ")
-            val fresh = synchronized(this@Hub) {
-                val now = session.tokens ?: return null
-                if (now.access != failed) return@synchronized now
-                try {
-                    val body = buildJsonObject { put("client", "api"); put("refresh_token", now.refresh) }
-                    call<TokenDto>(plain, post(url("api/v1/auth/refresh").build(), body)).let {
-                        Tokens(it.access, it.refresh).also { t -> session.tokens = t }
-                    }
-                } catch (e: HubError) {
-                    // Only the hub's verdict on the token signs out. A hub
-                    // having a bad moment, or no network, says nothing of it.
-                    if (e.status in 400..499) session.tokens = null
-                    return null
-                } catch (_: IOException) {
-                    return null
-                }
+            val base = session.baseUrl ?: return null
+            val fresh = try {
+                refresh(failed, base)
+            } catch (e: HubError) {
+                // Only the hub's verdict on the token signs out. A hub having
+                // a bad moment, or no network, says nothing of it; nor does
+                // whatever else lives at a home address or a mistyped one.
+                if (e.status in 400..499 && e.fromHub && session.proven(base)) session.tokens = null
+                return null
+            } catch (_: IOException) {
+                return null
             }
             return response.request.newBuilder().header("Authorization", "Bearer ${fresh.access}").build()
         }
@@ -160,30 +179,58 @@ class Hub(private val session: Session, base: OkHttpClient = OkHttpClient()) {
     private suspend inline fun <reified T> get(url: HttpUrl): T =
         runInterruptible(Dispatchers.IO) { call<T>(http, Request.Builder().url(url).build()) }
 
+    /**
+     * The hub's address behind [typed]. Redirects are followed here once: a
+     * login POST that is redirected arrives as a GET, and a signed request
+     * loses its token on the way.
+     */
+    private fun find(typed: String): String {
+        val given = (address(typed) ?: throw HubError(0, "bad_address", "That is not a web address")).toHttpUrl()
+        return plain.newCall(
+            Request.Builder().url(given.newBuilder().addPathSegments("api/v1/bootstrap").build()).build(),
+        ).execute().use { response ->
+            val state = try {
+                kahaJson.decodeFromString<BootstrapDto>(response.checked().body.string())
+            } catch (_: IllegalArgumentException) {
+                throw HubError(0, "not_kahawai", "There is no Kahawai hub at that address")
+            }
+            if (state.setupRequired) {
+                throw HubError(503, "setup_required", "This hub has no administrator yet. Set it up first")
+            }
+            response.request.url.toString().removeSuffix("api/v1/bootstrap")
+        }
+    }
+
     /** Find the hub behind [address] and sign in. Nothing is kept on failure. */
     suspend fun signIn(address: String, user: String, password: String): Pair<String, Tokens> =
         runInterruptible(Dispatchers.IO) {
-            val given = address.trim().let { if ("://" in it) it else "http://$it" }.toHttpUrlOrNull()
-                ?: throw HubError(0, "bad_address", "That is not a web address")
-            // Followed here once: a login POST that is redirected arrives as a
-            // GET, and a signed request loses its token on the way.
-            val base = plain.newCall(
-                Request.Builder().url(given.newBuilder().addPathSegments("api/v1/bootstrap").build()).build(),
-            ).execute().use { response ->
-                val state = try {
-                    kahaJson.decodeFromString<BootstrapDto>(response.checked().body.string())
-                } catch (_: IllegalArgumentException) {
-                    throw HubError(0, "not_kahawai", "There is no Kahawai hub at that address")
-                }
-                if (state.setupRequired) {
-                    throw HubError(503, "setup_required", "This hub has no administrator yet. Set it up first")
-                }
-                response.request.url.toString().removeSuffix("api/v1/bootstrap")
-            }
+            val base = find(address)
             val body = buildJsonObject { put("client", "api"); put("username", user); put("password", password) }
             val tokens = call<TokenDto>(plain, post((base + "api/v1/auth/token").toHttpUrl(), body))
             base to Tokens(tokens.access, tokens.refresh)
         }
+
+    /**
+     * Another address for the hub this phone is signed in to. A hub that does
+     * not know the sign-in is a different one, and says nothing about ours.
+     */
+    suspend fun sameHub(address: String): String = runInterruptible(Dispatchers.IO) { sameHubNow(address) }
+
+    private fun sameHubNow(address: String): String {
+        val base = find(address)
+        fun accepts(access: String?) = plain.newCall(
+            Request.Builder().url(base + "api/v1/catalogue/libraries").header("Authorization", "Bearer $access").build(),
+        ).execute().use { if (it.code == 401) false else { it.checked(); true } }
+        val held = session.tokens?.access
+        val known = accepts(held) || try {
+            accepts(refresh(held, base).access)
+        } catch (e: HubError) {
+            if (e.status !in 400..499) throw e
+            false
+        }
+        if (!known) throw HubError(401, "another_hub", "A Kahawai hub answers there, but it does not know this sign-in. Is it the same one?")
+        return base
+    }
 
     suspend fun musicLibraries(): List<LibraryDto> =
         get<List<LibraryDto>>(url("api/v1/catalogue/libraries").build()).filter { it.mediaType == "music" }
@@ -243,6 +290,10 @@ class Hub(private val session: Session, base: OkHttpClient = OkHttpClient()) {
 
     companion object {
         private val JSON = "application/json".toMediaType()
+
+        /** What was typed, as an address paths can follow. Null when nothing could be asked there. */
+        fun address(typed: String): String? = typed.trim().let { if ("://" in it) it else "http://$it" }.toHttpUrlOrNull()
+            ?.newBuilder()?.query(null)?.fragment(null)?.build()?.toString()?.let { if (it.endsWith('/')) it else "$it/" }
 
         /** The most one page of a feed may hold. */
         const val FEED_PAGE = 200

@@ -67,6 +67,7 @@ import org.thegraveyard.kaha.play.Items.libraryId
 @Serializable data class LibraryRoute(val tab: Int = 0)
 @Serializable data object SearchRoute
 @Serializable data object SettingsRoute
+@Serializable data object AddressesRoute
 @Serializable data object PlayingRoute
 @Serializable data object QueueRoute
 @Serializable data class AlbumRoute(val id: String)
@@ -136,6 +137,7 @@ fun App(wanted: MutableStateFlow<String?>) {
                 composable<LibraryRoute> { LibraryScreen(it.toRoute<LibraryRoute>().tab) }
                 composable<SearchRoute> { SearchScreen() }
                 composable<SettingsRoute> { SettingsScreen() }
+                composable<AddressesRoute> { AddressesScreen { nav.popBackStack() } }
                 composable<AlbumRoute> { AlbumScreen(it.toRoute<AlbumRoute>().id) }
                 composable<ArtistRoute> { ArtistScreen(it.toRoute<ArtistRoute>().name) }
                 composable<PlayingRoute>(

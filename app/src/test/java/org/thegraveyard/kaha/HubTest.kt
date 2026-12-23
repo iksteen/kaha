@@ -18,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.thegraveyard.kaha.data.Hub
 import org.thegraveyard.kaha.data.HubError
+import org.thegraveyard.kaha.data.Names
 import org.thegraveyard.kaha.data.Session
 import org.thegraveyard.kaha.data.Tokens
 
@@ -25,6 +26,14 @@ class HubTest {
     private val server = MockWebServer()
     private val session = object : Session {
         override var baseUrl: String? = null
+        var other: String? = null
+        override val addresses get() = listOfNotNull(baseUrl, other)
+        val unproven = mutableSetOf<String>()
+        override fun proven(address: String) = address !in unproven
+        override fun prove(address: String, settled: String) {
+            unproven -= address
+            if (baseUrl == address) baseUrl = settled
+        }
         @Volatile override var tokens: Tokens? = Tokens("old", "r1")
     }
     private val refreshes = AtomicInteger()
@@ -92,5 +101,111 @@ class HubTest {
         val e = assertThrows(HubError::class.java) { runBlocking { Hub(session).signIn(server.url("/web").toString(), "u", "p") } }
         assertEquals("not_kahawai", e.code)
         assertThrows(IOException::class.java) { runBlocking { Hub(session).signIn("http://", "u", "p") } }
+    }
+
+    /** A server that knows [good] and trades [spent] for it, as the hub's other address would. */
+    private fun another(good: String?, spent: String? = null) = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/bootstrap" -> json("""{"setup_required":false}""")
+                "/api/v1/auth/refresh" ->
+                    if (spent != null && spent in request.body!!.utf8()) json("""{"access_token":"$good","refresh_token":"r2","expires_in":900}""")
+                    else json("""{"code":"invalid_refresh","message":"no"}""", 401)
+                else -> if (request.headers["Authorization"] == "Bearer $good") json("[]") else json("""{"code":"unauthorized","message":"no"}""", 401)
+            }
+        }
+        start()
+    }
+
+    @Test fun `requests go where the hub is now, signed at either address`() {
+        val home = another("old")
+        val hub = Hub(session)
+        session.other = home.url("/").toString()
+        // Built at home, sent when the phone had already left.
+        val request = Request.Builder().url(home.url("/thing")).build()
+        assertEquals(200, hub.http.newCall(request).execute().use { it.code })
+        session.other = session.baseUrl.also { session.baseUrl = session.other }
+        assertEquals(home.port, hub.url("api").build().port)
+        home.close()
+    }
+
+    @Test fun `another address is kept only when the same hub answers there`() = runBlocking {
+        val hub = Hub(session)
+        val same = another("old")
+        assertEquals(same.url("/").toString(), hub.sameHub("localhost:${same.port}").replace("127.0.0.1", "localhost"))
+        // Our access token is no older than its fifteen minutes, or it is.
+        val later = another("new", spent = "r1")
+        hub.sameHub(later.url("/").toString())
+        assertEquals(Tokens("new", "r2"), session.tokens)
+        val stranger = another(null)
+        val e = assertThrows(HubError::class.java) { runBlocking { hub.sameHub(stranger.url("/").toString()) } }
+        assertEquals("another_hub", e.code)
+        assertEquals("not ours to end", Tokens("new", "r2"), session.tokens)
+        listOf(same, later, stranger).forEach { it.close() }
+    }
+
+    @Test fun `a mistyped address does not sign out, and a good one is proven by use`() {
+        val stranger = another(null)
+        session.baseUrl = stranger.url("/").toString().also { session.unproven += it }
+        val hub = Hub(session)
+        assertEquals(401, hub.http.newCall(Request.Builder().url(stranger.url("/thing")).build()).execute().use { it.code })
+        assertEquals(Tokens("old", "r1"), session.tokens)
+        val good = another("old")
+        session.baseUrl = good.url("/").toString().also { session.unproven += it }
+        assertEquals(200, hub.http.newCall(Request.Builder().url(good.url("/thing")).build()).execute().use { it.code })
+        assertEquals(true, session.proven(session.baseUrl!!))
+        stranger.close(); good.close()
+    }
+
+    @Test fun `an address saved untested settles behind its redirect on first use`() = runBlocking {
+        val real = another("old")
+        val front = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse.Builder().code(302).addHeader("Location", real.url(request.url.encodedPath).toString()).build()
+            }
+            start()
+        }
+        session.baseUrl = front.url("/").toString().also { session.unproven += it }
+        // A redirected POST would arrive as a GET without its token.
+        Hub(session).report("me", emptyList())
+        assertEquals(real.url("/").toString(), session.baseUrl)
+        val last = generateSequence { real.takeRequest(100, java.util.concurrent.TimeUnit.MILLISECONDS) }.last()
+        assertEquals("POST /api/v1/playback/listening-events", "${last.method} ${last.url.encodedPath}")
+        assertEquals("Bearer old", last.headers["Authorization"])
+        real.close(); front.close()
+    }
+
+    @Test fun `whatever is typed becomes an address paths can follow`() {
+        assertEquals("http://192.168.1.20:8420/", Hub.address(" 192.168.1.20:8420 "))
+        assertEquals("https://example.org/hub/", Hub.address("https://example.org/hub?x=1"))
+        assertNull(Hub.address("ftp://example.org"))
+        assertNull(Hub.address("  "))
+    }
+
+    @Test fun `some other device at the address does not sign out`() {
+        val router = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = json("<html>Log in to your router", 401)
+            }
+            start()
+        }
+        session.baseUrl = router.url("/").toString()
+        Hub(session).http.newCall(Request.Builder().url(router.url("/thing")).build()).execute().close()
+        assertNotNull(session.tokens)
+        router.close()
+    }
+
+    @Test fun `a network keeps its name while it lasts`() {
+        val names = Names<Int>()
+        names.seen(1, Names.plain("\"Home\""))
+        names.seen(1, Names.plain("<unknown ssid>"))
+        assertEquals(setOf("Home"), names.known)
+        names.lost(1)
+        names.seen(2, null)
+        assertEquals(emptySet<String>(), names.known)
+        assertEquals("486f6d65", Names.plain("486f6d65"))
+        assertNull(Names.plain("\"\""))
+        assertNull(Names.plain(null))
     }
 }

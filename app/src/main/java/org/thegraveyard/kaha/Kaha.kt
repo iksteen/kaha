@@ -35,6 +35,7 @@ import org.thegraveyard.kaha.data.KahaDb
 import org.thegraveyard.kaha.data.Library
 import org.thegraveyard.kaha.data.Settings
 import org.thegraveyard.kaha.data.StoredSession
+import org.thegraveyard.kaha.data.Wifi
 import org.thegraveyard.kaha.play.Audio
 import org.thegraveyard.kaha.play.AudioSources
 import org.thegraveyard.kaha.play.Downloads
@@ -52,7 +53,8 @@ data class Playing(val trackId: String, val audio: Audio)
 /** The parts every screen and service shares, made once. */
 class Kaha : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val session by lazy { StoredSession(this) }
+    val wifi by lazy { Wifi(this) }
+    val session by lazy { StoredSession(this) { wifi.status.value.names } }
     val settings by lazy { Settings(this) }
     val hub by lazy { Hub(session) }
     private val db by lazy { KahaDb.open(this) }
@@ -97,6 +99,9 @@ class Kaha : Application() {
     override fun onCreate() {
         super.onCreate()
         downloads // The manager belongs to the thread that makes it: this one.
+        wifi.watch()
+        // Coming home can bring a hub in reach that was not.
+        scope.launch { wifi.status.map { session.atHome }.distinctUntilChanged().collect { if (it) deliver() } }
         val connectivity = getSystemService(ConnectivityManager::class.java)
         connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(n: android.net.Network, c: NetworkCapabilities) {

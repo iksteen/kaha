@@ -38,6 +38,7 @@ import org.thegraveyard.kaha.data.Quality
 fun SettingsScreen() {
     val app = LocalKaha.current
     val remote = LocalRemote.current
+    val go = LocalGo.current
     val o by app.settings.options.collectAsStateWithLifecycle()
     val used by app.downloads.bytes.collectAsStateWithLifecycle()
     val waiting by remember { app.dao.eventCount() }.collectAsStateWithLifecycle(0)
@@ -64,9 +65,19 @@ fun SettingsScreen() {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(app.session.username.orEmpty())
-                Text(app.session.baseUrl.orEmpty(), color = Sea.dim, style = MaterialTheme.typography.bodySmall)
             }
             TextButton({ leaving = true }) { Text("Sign out", color = Sea.warn) }
+        }
+        val wifi by app.wifi.status.collectAsStateWithLifecycle()
+        val home = app.session.home
+        Column(Modifier.fillMaxWidth().clickable { go(AddressesRoute) }.padding(16.dp, 10.dp)) {
+            Text("Hub address")
+            Text(app.session.mainUrl.orEmpty(), color = Sea.dim, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (home == null) "Add another for your home network"
+                else "${home.url} on ${home.wifi}" + if (home.wifi in wifi.names) ", in use now" else "",
+                color = Sea.dim, style = MaterialTheme.typography.bodySmall,
+            )
         }
         Note(listOfNotNull("$tracks tracks in the library", if (waiting > 0) "${count(waiting, "report")} waiting for the hub" else null, "Kaha ${BuildConfig.VERSION_NAME}").joinToString(" · "))
     }
