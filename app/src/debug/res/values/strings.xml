@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A debug build installs next to a release, so the launcher has to tell them apart. -->
+<resources>
+    <string name="app_name">Kaha (debug)</string>
+</resources>
