@@ -27,9 +27,12 @@ another for one Wi-Fi network. *Test* tries both from where you are. Either can
 be saved without: many routers do not let you use the public one from inside.
 
 Android names a Wi-Fi network only to an app that has precise location, while
-location is switched on and the app is on screen. So Kaha asks for that when you
-set up the second address, and never otherwise. When the phone joins your Wi-Fi
-with Kaha off screen, the public address stays in use until you open the app.
+location is switched on. So Kaha asks for that when you set up the second
+address, and never otherwise. With location allowed only while the app is in use,
+joining your Wi-Fi with Kaha off screen leaves the public address in use until
+you open the app; allowed all the time, Kaha switches by itself. The same screen
+offers both, and the way to take either back. Kaha asks Android for the name of
+the network, and never for where you are.
 
 ## Build
 

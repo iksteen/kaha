@@ -23,8 +23,8 @@ class Names<N> {
     private val held = HashMap<N, String?>()
 
     /**
-     * A name once told is kept until the network goes. Android stops telling
-     * as soon as the app leaves the screen, and repeats the network without
+     * A name once told is kept until the network goes. Android can stop
+     * telling once the app leaves the screen, and repeats the network without
      * its name whenever the signal changes, but it is the same network.
      */
     fun seen(network: N, name: String?) { held[network] = name ?: held[network] }
@@ -42,11 +42,14 @@ class Names<N> {
     }
 }
 
+/** When Android may tell Kaha the name of the Wi-Fi. */
+enum class Telling { NEVER, OPEN, ALWAYS }
+
 /**
  * Which Wi-Fi this is, to know when the hub is at its address at home. That
- * takes precise location and location switched on, and the app on screen when
- * the network is joined. Failing any, the phone counts as away, and the
- * address that works anywhere is used.
+ * takes precise location and location switched on, and either location allowed
+ * all the time or the app on screen once since the network was joined. Failing
+ * any, the phone counts as away, and the address that works anywhere is used.
  */
 class Wifi(private val context: Context) {
     data class Status(val connected: Boolean = false, val names: Set<String> = emptySet())
@@ -57,7 +60,16 @@ class Wifi(private val context: Context) {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
 
-    val allowed get() = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun may(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    val telling get() = when {
+        !may(Manifest.permission.ACCESS_FINE_LOCATION) -> Telling.NEVER
+        // Before Android 10, being on screen or not made no difference.
+        Build.VERSION.SDK_INT < 29 || may(Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> Telling.ALWAYS
+        else -> Telling.OPEN
+    }
+    val allowed get() = telling != Telling.NEVER
+    /** Location was given, but not precisely, and that does not count for a name. */
+    val vague get() = !allowed && may(Manifest.permission.ACCESS_COARSE_LOCATION)
     val locationOn get() = LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))
 
     /** Ask again. Only a new callback is told about a network that is already there. */
@@ -65,7 +77,7 @@ class Wifi(private val context: Context) {
         watching?.let(connectivity::unregisterNetworkCallback)
         names.clear()
         publish()
-        val next = if (Build.VERSION.SDK_INT >= 31) Telling() else Asking()
+        val next = if (Build.VERSION.SDK_INT >= 31) Told() else Asking()
         watching = next
         connectivity.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), next)
     }
@@ -87,7 +99,7 @@ class Wifi(private val context: Context) {
     }
 
     @RequiresApi(31)
-    private inner class Telling : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+    private inner class Told : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
         override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) =
             hear(this) { seen(n, Names.plain((c.transportInfo as? WifiInfo)?.ssid)) }
         override fun onLost(n: Network) = hear(this) { lost(n) }
