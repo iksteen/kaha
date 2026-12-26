@@ -8,6 +8,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -60,7 +63,7 @@ class PlayerService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         player = engine(this, app.sources, { Items.gain(it, app.settings.options.value.gain) })
-        player.addListener(Watch())
+        Watch().let { player.addListener(it); player.addAnalyticsListener(it) }
         session = MediaLibrarySession.Builder(this, player, Callback())
             .setSessionActivity(MainActivity.intent(this, "playing")).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_kaha) })
@@ -129,7 +132,7 @@ class PlayerService : MediaLibraryService() {
         return MediaItemsWithStartPosition(kept.map { Items.of(songs.getValue(it.trackId), it.asAlbum) }, at, if (same) app.settings.queuePosition else 0)
     }
 
-    private inner class Watch : Player.Listener {
+    private inner class Watch : Player.Listener, AnalyticsListener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 app.problem.value = null
@@ -182,6 +185,11 @@ class PlayerService : MediaLibraryService() {
                 app.dao.replaceQueue(rows)
                 keepPlace()
             }
+        }
+
+        /** Silence needs a reason, also while it may yet end. */
+        override fun onLoadError(at: AnalyticsListener.EventTime, load: LoadEventInfo, media: MediaLoadData, error: IOException, final: Boolean) {
+            if (!final && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) app.problem.value = "${Library.readable(error)}. Still trying"
         }
 
         override fun onPlayerError(error: PlaybackException) {

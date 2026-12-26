@@ -3,6 +3,7 @@ package org.thegraveyard.kaha
 import java.io.IOException
 import java.net.ConnectException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +21,8 @@ import org.thegraveyard.kaha.play.Listening
 import org.thegraveyard.kaha.play.Network
 import org.thegraveyard.kaha.play.NotAvailableOffline
 import org.thegraveyard.kaha.play.Request
+import org.thegraveyard.kaha.play.TrackChanged
+import org.thegraveyard.kaha.play.answered
 import org.thegraveyard.kaha.play.gainFactor
 import org.thegraveyard.kaha.play.pick
 
@@ -151,7 +154,18 @@ class RulesTest {
         val refused = IOException("Source error", ConnectException("failed to connect to /10.0.0.1").apply { initCause(RuntimeException("ECONNREFUSED")) })
         assertEquals("Can't reach the hub", Library.readable(refused))
         assertEquals("No such track", Library.readable(IOException("Source error", HubError(404, "not_found", "no such track"))))
-        assertEquals("Not available offline", Library.readable(IOException("Source error", NotAvailableOffline())))
+        assertEquals("Not available offline", Library.readable(IOException("Source error", NotAvailableOffline(true))))
+    }
+
+    @Test fun `only an answer ends the trying`() {
+        fun final(e: IOException, tries: Int = 1) = answered(IOException("Source error", e), tries)
+        assertFalse(final(ConnectException("no VPN yet"), 50))
+        assertFalse(final(NotAvailableOffline(chosen = false), 50))
+        assertTrue(final(NotAvailableOffline(chosen = true)))
+        assertTrue(final(TrackChanged()))
+        assertTrue(final(HubError(404, "not_found", "no such track")))
+        assertFalse(final(HubError(502, "bad_gateway", "restarting"), 2))
+        assertTrue(final(HubError(502, "bad_gateway", "gone"), 3))
     }
 
     // Names

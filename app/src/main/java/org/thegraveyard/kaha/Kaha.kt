@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.thegraveyard.kaha.data.Hub
+import org.thegraveyard.kaha.data.HubError
 import org.thegraveyard.kaha.data.KahaDb
 import org.thegraveyard.kaha.data.Library
 import org.thegraveyard.kaha.data.Settings
@@ -156,9 +157,9 @@ class Kaha : Application() {
 
     /** Runs on a loading thread, when a track's first byte is wanted. */
     private fun choose(trackId: String): Audio {
-        val track = runBlocking { dao.song(trackId) }?.track ?: throw IOException("This track is no longer in the library")
+        val track = runBlocking { dao.song(trackId) }?.track ?: throw HubError(404, "not_found", "This track is no longer in the library")
         val quality = pick(network.value, settings.options.value, sources.downloaded(track), sources.cached(track))
-            ?: throw NotAvailableOffline()
+            ?: throw NotAvailableOffline(settings.options.value.offline)
         return Audio.of(track, quality).also { a -> chosen.value = chosen.value + (trackId to a) }
     }
 

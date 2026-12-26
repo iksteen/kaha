@@ -71,7 +71,8 @@ fun pick(network: Network, options: Options, downloaded: Quality?, cached: Set<Q
     return if (downloaded != null && downloaded.atLeast(wanted)) downloaded else wanted
 }
 
-class NotAvailableOffline : IOException("Not available offline")
+/** Without a network, which can pass, or because offline mode was [chosen], which does not. */
+class NotAvailableOffline(val chosen: Boolean) : IOException("Not available offline")
 
 /** The file on the hub is no longer the one the index describes. */
 class TrackChanged : IOException("This track changed on the hub. Refresh the library")
@@ -168,15 +169,24 @@ class AudioSources(private val hub: Hub, val streams: Cache, val downloads: Cach
         override fun setLoadErrorHandlingPolicy(policy: LoadErrorHandlingPolicy) = this
     }
 
-    /** Ride out a tunnel; do not repeat a question the hub has answered. */
-    private object Retry : DefaultLoadErrorHandlingPolicy(8) {
-        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-            val causes = generateSequence<Throwable>(info.exception) { it.cause }.toList()
-            val status = causes.firstNotNullOfOrNull { (it as? HubError)?.status }
-            val answered = causes.any { it is NotAvailableOffline || it is TrackChanged } ||
-                // A 5xx may be a passing thing, such as a restart. Not for long.
-                (status != null && (status < 500 || info.errorCount > 2))
-            return if (answered) C.TIME_UNSET else super.getRetryDelayMsFor(info)
-        }
+    /**
+     * Ride out a tunnel, or the walk from the front door until the VPN is up:
+     * a try every five seconds comes to five minutes. While there is music
+     * loaded nobody hears any of it, and the count only matters after that.
+     */
+    private object Retry : DefaultLoadErrorHandlingPolicy(60) {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (answered(info.exception, info.errorCount)) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    }
+}
+
+/** Whether asking again after [tries] would get the same answer. Not reaching the hub is no answer. */
+fun answered(error: Throwable, tries: Int): Boolean = generateSequence(error) { it.cause }.any {
+    when (it) {
+        is NotAvailableOffline -> it.chosen
+        is TrackChanged -> true
+        // A 5xx may be a passing thing, such as a restart. Not for long.
+        is HubError -> it.status < 500 || tries > 2
+        else -> false
     }
 }
