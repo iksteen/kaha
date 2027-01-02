@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # All of main, to see that the tag is on it.
+          # All of master, to see that the tag is on it.
           fetch-depth: 0
           persist-credentials: false
       - name: Check the tag against the project

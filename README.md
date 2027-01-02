@@ -55,14 +55,14 @@ runs all of this for every push and pull request, on Android 8.1 and 16: see
 
 ## Release
 
-The version is in `gradle.properties`. Change it, commit that to `main`, and tag
+The version is in `gradle.properties`. Change it, commit that to `master`, and tag
 the commit with `v` and the same version:
 
-    git tag v1.2.3-rc.1 && git push origin main v1.2.3-rc.1    # a candidate, shown as a pre-release
-    git tag v1.2.3 && git push origin main v1.2.3              # the release
+    git tag v1.2.3-rc.1 && git push origin master v1.2.3-rc.1    # a candidate, shown as a pre-release
+    git tag v1.2.3 && git push origin master v1.2.3              # the release
 
 [`release.yml`](.github/workflows/release.yml) first checks that the tag matches
-the version and is on `main`. Then it tests and builds, and once approved it
+the version and is on `master`. Then it tests and builds, and once approved it
 signs and publishes.
 
 `tools/release.sh` builds and signs one here. That needs the private key in

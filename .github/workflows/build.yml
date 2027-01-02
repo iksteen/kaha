@@ -10,10 +10,10 @@ on:
 permissions:
   contents: read
 
-# A newer push replaces a run that is still busy, except on main.
+# A newer push replaces a run that is still busy, except on master.
 concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
