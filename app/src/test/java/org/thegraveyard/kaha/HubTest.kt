@@ -52,6 +52,7 @@ class HubTest {
                 "/hub/api/v1/bootstrap" -> json("""{"setup_required":false}""")
                 "/hub/api/v1/auth/token" -> json("""{"access_token":"a","refresh_token":"r","expires_in":900}""")
                 "/web/api/v1/bootstrap" -> json("<html>")
+                "/api/v1/catalogue/feeds" -> json("""{"albums":[]}""")
                 else -> if (request.headers["Authorization"] == "Bearer new") json("[]") else json("""{"code":"unauthorized","message":"no"}""", 401)
             }
         }
@@ -95,6 +96,15 @@ class HubTest {
         val (url, tokens) = Hub(session).signIn(server.url("/moved/").toString(), "u", "p")
         assertEquals(server.url("/hub/").toString(), url)
         assertEquals(Tokens("a", "r"), tokens)
+    }
+
+    @Test fun `only the dice ask for unheard albums first`() = runBlocking {
+        val hub = Hub(session)
+        hub.rediscover("2027-01-02", unheardFirst = false)
+        hub.rediscover("rolled", unheardFirst = true)
+        val asked = List(2) { server.takeRequest().url }
+        assertEquals(listOf("2027-01-02", "rolled"), asked.map { it.queryParameter("seed") })
+        assertEquals(listOf(null, "true"), asked.map { it.queryParameter("unheard_first") })
     }
 
     @Test fun `something that is not a hub is named as such`() {

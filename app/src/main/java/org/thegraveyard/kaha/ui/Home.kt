@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
-import java.util.UUID
 import kotlinx.coroutines.launch
 import org.thegraveyard.kaha.data.Album
 import org.thegraveyard.kaha.data.Library
@@ -98,7 +97,7 @@ fun Home() {
                 IconButton({
                     scope.launch {
                         try {
-                            app.library.rediscover(UUID.randomUUID().toString())
+                            app.library.rediscoverOthers()
                         } catch (e: IOException) {
                             app.problem.value = Library.readable(e)
                         }

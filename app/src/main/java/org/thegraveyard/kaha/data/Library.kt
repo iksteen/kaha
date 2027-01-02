@@ -131,9 +131,12 @@ class Library(
         rediscover(LocalDate.now().toString())
     }
 
+    /** The dice: other albums, so not the few forgotten ones that lead the day's row every time. */
+    suspend fun rediscoverOthers() = rediscover(UUID.randomUUID().toString(), unheardFirst = true)
+
     /** A new draw for a new seed. The same seed is the same row. */
-    suspend fun rediscover(seed: String) =
-        dao.replaceRediscover(hub.rediscover(seed).mapIndexed { i, a -> Rediscover(i, a.album.id) })
+    private suspend fun rediscover(seed: String, unheardFirst: Boolean = false) =
+        dao.replaceRediscover(hub.rediscover(seed, unheardFirst).mapIndexed { i, a -> Rediscover(i, a.album.id) })
 
     // Listening
 

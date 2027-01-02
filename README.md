@@ -5,7 +5,8 @@ An Android music player for a [Kahawai](https://kahawai.net) hub.
 - **Continue listening**: albums you left partway, each at its exact track and
   position, whatever you played since.
 - **Rediscover**: albums you used to play and have not for months, then ones you
-  have never played. The hub picks a new set each day; the dice picks another.
+  have never played. The hub picks a new set each day; the dice picks
+  others, starting with ones you have never played.
 - **Quality you choose**, separately for Wi-Fi, mobile data and downloads: the
   original file, or Opus from 320 down to 96 kbit/s, converted by the hub as you
   listen. Now Playing shows what the hub really sent.

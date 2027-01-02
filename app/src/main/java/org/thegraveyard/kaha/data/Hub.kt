@@ -248,10 +248,11 @@ class Hub(private val session: Session, base: OkHttpClient = OkHttpClient()) {
         }
     }
 
-    private suspend fun feed(kind: String, limit: Int, offset: Int = 0, seed: String? = null): List<FeedAlbumDto> {
+    private suspend fun feed(kind: String, limit: Int, offset: Int = 0, seed: String? = null, unheardFirst: Boolean = false): List<FeedAlbumDto> {
         val url = url("api/v1/catalogue/feeds").addQueryParameter("kind", kind)
             .addQueryParameter("limit", "$limit").addQueryParameter("offset", "$offset")
         seed?.let { url.addQueryParameter("seed", it) }
+        if (unheardFirst) url.addQueryParameter("unheard_first", "true")
         return get<FeedDto>(url.build()).albums
     }
 
@@ -265,7 +266,8 @@ class Hub(private val session: Session, base: OkHttpClient = OkHttpClient()) {
 
     suspend fun recent(): List<FeedAlbumDto> = feed("recently-played", 30)
 
-    suspend fun rediscover(seed: String): List<FeedAlbumDto> = feed("rediscover", 20, seed = seed)
+    suspend fun rediscover(seed: String, unheardFirst: Boolean): List<FeedAlbumDto> =
+        feed("rediscover", 20, seed = seed, unheardFirst = unheardFirst)
 
     suspend fun report(client: String, events: List<JsonObject>) = runInterruptible(Dispatchers.IO) {
         val body = buildJsonObject { put("client_id", client); put("events", kotlinx.serialization.json.JsonArray(events)) }
